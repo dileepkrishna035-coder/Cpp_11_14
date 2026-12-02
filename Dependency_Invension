@@ -1,0 +1,42 @@
+#include <iostream>
+using namespace std;
+
+class Sensor
+{
+public:
+    virtual void readData() = 0;
+    virtual ~Sensor() = default;
+};
+
+class Camera : public Sensor
+{
+public:
+    void readData() override
+    {
+        cout << "Camera data\n";
+    }
+};
+
+class Controller
+{
+private:
+    Sensor& sensor;
+
+public:
+    Controller(Sensor& s) : sensor(s)
+    {
+    }
+
+    void process()
+    {
+        sensor.readData();
+    }
+};
+
+int main()
+{
+    Camera camera;
+    Controller controller(camera);
+    controller.process();
+    return 0;
+}
