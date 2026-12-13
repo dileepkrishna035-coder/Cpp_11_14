@@ -1,124 +1,95 @@
+/******************************************************************************
+
+                              Online C++ Compiler.
+               Code, Compile, Run and Debug C++ program online.
+Write your code in this editor and press "Run" button to compile and execute it.
+
+*******************************************************************************/
 
 #include <iostream>
-#include <queue>
 #include <thread>
-#include <mutex>
 #include <condition_variable>
-#include <chrono>
-
+#include <mutex>
+#include <queue>
+#include <vector>
 using namespace std;
-
-const int MAX_SIZE = 10;
-
-class SensorQueue
-{
-private:
-    queue<int> dataQueue;
+class SensorQueue{
+  private:
     mutex mtx;
     condition_variable cv;
+    queue<int> dataQueue;
     bool stop = false;
-
-public:
-
-    // Producer function
-    void Producer(int data)
-    {
+    int MAX_SIZE =10;
+    
+ public:
+    void Producer(int data){
         {
             lock_guard<mutex> lock(mtx);
-
-            if (dataQueue.size() == MAX_SIZE)
-            {
-                cout << "Queue full: Dropping oldest data: "
-                     << dataQueue.front() << endl;
-
+            
+            if(stop)
+                return;
+                
+            if(dataQueue.size() == MAX_SIZE){
+                cout<<"Queue full: Dropping oldest:"<<dataQueue.front()<<endl;
                 dataQueue.pop();
             }
-
+                
             dataQueue.push(data);
-
+            
             cout << "Produced: " << data << endl;
         }
-
         cv.notify_one();
     }
-
-    // Consumer function
-    void Consumer()
-    {
-        while (true)
+    
+    void Consumer(int consumerId){
+        while(1)
         {
             int data;
-
             {
                 unique_lock<mutex> lock(mtx);
-
-                cv.wait(lock, [this]() {
+                cv.wait(lock, [this](){
                     return !dataQueue.empty() || stop;
                 });
-
-                // Stop only after processing remaining data
-                if (dataQueue.empty() && stop)
+                
+                if(dataQueue.empty() && stop)
                     break;
-
+                
                 data = dataQueue.front();
                 dataQueue.pop();
+                cout << "Consumed"<<consumerId<<": " << data << endl;
             }
-
-            // Process outside the lock
-            cout << "Consuming: " << data << endl;
-
-            this_thread::sleep_for(
-                chrono::milliseconds(200));
         }
-
-        cout << "Consumer stopped." << endl;
-    }
-
-    // Stop consumer after producer finishes
-    void Stop()
-    {
-        {
-            lock_guard<mutex> lock(mtx);
-            stop = true;
-        }
-
-        cv.notify_all();
     }
 };
 
 int main()
 {
     SensorQueue sensorQueue;
-
-    // Consumer thread
-    thread consumer(
-        &SensorQueue::Consumer,
-        &sensorQueue
-    );
-
-    // Producer thread
-    thread producer([&sensorQueue]() {
-
-        for (int i = 1; i <= 20; i++)
+    
+    //create Consumer
+    vector<thread> consumers;
+    
+    for(int i=0; i<5; i++){
+        consumers.emplace_back(&SensorQueue::Consumer, &sensorQueue, i);
+    }
+    
+    
+    //create Producer
+    thread producer([&sensorQueue](){
+        
+        for(int i=0; i<20; i++)
         {
             sensorQueue.Producer(i);
-
-            this_thread::sleep_for(
-                chrono::milliseconds(50));
         }
-
-    });
-
-    // Wait for producer to finish
+        this_thread::sleep_for(chrono::milliseconds(50));
+        });
+    
     producer.join();
-
-    // Notify consumer to stop
-    sensorQueue.Stop();
-
-    // Wait for consumer to finish
-    consumer.join();
-
-    cout << "Application completed." << endl;
+    
+    for(auto& con: consumers){
+        
+        con.join();
+    }
 
     return 0;
 }
